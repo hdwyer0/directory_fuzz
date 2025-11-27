@@ -7,25 +7,24 @@ from pathlib import Path
 def chunked_recv(s):
     #recieve response in chunks until the end of the headers, to save time and memory
     response = b""
-    while b"\r\n\r\n" not in response:
-        chunk = s.recv(256)
+    while True:
+        chunk = s.recv(4096)
         if not chunk:
             break
         response += chunk
-
     return response
 
 #parse a response to find the location of a rediret
 def locate_redirect(response, host, port):
     #split the response into lines so we can find the location header
-    lines = response.split(b'\r\n')
+    lines = response.lower().split(b'\r\n')
     for line in lines:
         #find location header and store the redirect location
-        if line[:10] == b"Location: ":
+        if line[:10] == b"location: ":
             location = line[10:].decode("UTF-8")
             #split location so we can seperate host path and port from the url
             #if it gives a full url
-            if 'http://' in location:
+            if location[:4] == 'http':
                 #split it into max 3 parts [http:]/[]/[test.example.com]/[page.html]
                 location_split = location.split('/', 3)
                 #avoids an index error in the following line when there is no trailing / for a root directory
@@ -36,13 +35,16 @@ def locate_redirect(response, host, port):
                 if ":" in location_split[2]:
                     #split it into host and port
                     host_and_port = location_split[2].split(":")
-
                     host = host_and_port[0]
+                    #overwrite default port
                     port = int(host_and_port[1])
                 else:
+                    #set host
                     host = location_split[2]
-                    #overwrite default port
-                    port = 80
+                    if location[4] == 's':
+                        port = 443
+                    else:
+                        port = 80
             #elif location starts with a '/' then we strip it
             elif location[0] == '/':
                 path = location[1:]
@@ -64,14 +66,14 @@ def fuzz_dir(host, path, port, recursion_count):
             path = path.strip("\r").strip("\n")
 
             #send get request for path
-            s.sendall(f"GET /{path} HTTP/1.0\r\n\r\n".encode())
+            s.sendall(f"GET /{path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
             response = chunked_recv(s)
 
             if not response:
                 #maybe i should raise an error here
                 return
             #filter response for the HTTP code
-            code = int(response[9:12])
+            code = int(response.split(b" ")[1])
             #not found code gets filtered out
             if code not in range(400, 500):
                 print(f"\n{host}/{path} - {code} - size: {len(response)}")
@@ -88,8 +90,8 @@ def fuzz_dir(host, path, port, recursion_count):
     #error handling prevents crashing
     except socket.error as err:
         print(f"Error occured while fuzzing dir: {path}└ {err}\n")
-    #except Exception as err:
-        #print(f"Error occured while fuzzing dir: {path}\n└ {err}\n")
+    except Exception as err:
+        print(f"Error occured while fuzzing dir: {path}\n└ {err}\n")
 
 def main():
     #list to reference each thread
@@ -100,6 +102,9 @@ def main():
         #add threads to a list so we can iterate them later
         threads.append(t)
         t.start()
+
+    for t in threads:
+        t.join()
 
     WORDLIST.close()
 #take arguments from command flags to define static variables
