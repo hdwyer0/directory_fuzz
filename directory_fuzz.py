@@ -105,8 +105,8 @@ def main():
 #take arguments from command flags to define static variables
 parser = argparse.ArgumentParser()
 
-parser.add_argument("-u", help="Target URL")
-parser.add_argument("-w", help="Path to wordlist file (default: OwlGlass/static/resources/wordlists/paths.txt)")
+parser.add_argument("-u", help="Target URL", required=True)
+parser.add_argument("-w", help="Path to wordlist file", required=True)
 parser.add_argument("-p", type=int, default=80, help="Port number (default: 80)")
 parser.add_argument("-t", type=int, default=3, help="Socket timeout in seconds (default: 3)")
 parser.add_argument("-d", type=int, default=2, help="Maximum recursion depth (default: 2)")
